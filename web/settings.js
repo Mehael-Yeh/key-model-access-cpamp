@@ -617,7 +617,7 @@
     if (state.sessionSource === "cpamp") {
       const rows = await api("/v0/management/plugins/key-model-access/directory", { method: "GET" });
       if (!Array.isArray(rows) || rows.some(row => !/^[a-f0-9]{64}$/.test(row?.scope) || typeof row.mask !== "string")) throw new Error(t("error.keysUnrecognized"));
-      return rows.map(({ scope, mask }) => ({ scope, mask, fingerprint: shortFingerprint(scope), name: "", allow_models: [], deny_models: [] }));
+      return rows.map(({ scope, mask, name }) => ({ scope, mask, fingerprint: shortFingerprint(scope), name: typeof name === "string" ? name.trim() : "", allow_models: [], deny_models: [] }));
     }
     const payload = await api(PATHS.apiKeys, { method: "GET" });
     const rawKeys = payload?.["api-keys"];

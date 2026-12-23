@@ -30,10 +30,13 @@ test('CPAMP loads two masked identities without general management calls', async
   const h = load((path, options) => {
     assert.equal(path, '/v0/management/plugins/key-model-access/directory');
     assert.equal(options.headers.Authorization, undefined);
-    return ['a','b'].map(c => ({scope:c.repeat(64), mask:'••••••'}));
+    return ['a','b'].map(c => ({scope:c.repeat(64), mask:'••••••', name:c === 'a' ? '开发助手' : undefined}));
   });
   h.state.sessionSource = 'cpamp';
-  assert.equal((await h.fetchCurrentKeys()).length, 2);
+  const rows = await h.fetchCurrentKeys();
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].name, '开发助手');
+  assert.equal(rows[1].name, '');
 });
 
 function storedFixture(value, version = 2, host = 'localhost:8317', ua = 'old-browser') {

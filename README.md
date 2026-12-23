@@ -1,14 +1,44 @@
 # Key Model Access for CPAMP
 
-这是基于 [LTbinglingfeng/key-model-access v0.2.2](https://github.com/LTbinglingfeng/key-model-access/tree/v0.2.2) 的非官方适配版 `0.2.2-cpamp.3`。保留上游 MIT 许可和插件 ID `key-model-access`。仓库名有 `-cpamp` 后缀，**不要重命名动态库，也不要同时加载两个版本**。
+[下载发行包](https://github.com/Mehael-Yeh/key-model-access-cpamp/releases/latest) · [构建状态](https://github.com/Mehael-Yeh/key-model-access-cpamp/actions/workflows/build.yml) · [上游项目](https://github.com/LTbinglingfeng/key-model-access)
+
+在 CPAMP 里直接给不同应用分配模型白名单和黑名单。插件负责显示密钥与规则，CPA 在请求到达上游之前执行权限检查。
+
+![隔离环境截图：按名称区分两个测试客户端](docs/preview.png)
+
+| 功能 | 上游 v0.2.2 | CPAMP 适配版 |
+| --- | --- | --- |
+| CPA 原生模型授权 | 支持 | 保留 |
+| CPAMP 宿主会话和脱敏目录 | 未适配 | 支持 |
+| CPAMP 客户端名称 | 不同步 | 可选只读快照 |
+
+## 可选：单向同步客户端 API Key 名称
+
+CPAMP 的备注不在 CPA 配置内。管理员可在能读取 CPAMP 数据库的受信环境运行 `python3 tools/export_names.py /data/usage.sqlite`，把标准输出以 0600 权限原子替换到 CPA 工作目录下的 `plugins/key-model-access/names.json`。需要 Python 3 和 SQLite；支持 CPAMP 2.0.0-rc.2 的活动客户端表。仅向导出进程开放只读数据库及 WAL/SHM，不要把数据库挂到 CPA，不要公开导出文件。可用外部调度器周期执行，刷新页面后生效。文件仅保存 SHA-256 指纹与名称，名称不得包含密钥等敏感信息。
+
+名称用于列表、概览、详情与搜索，不改变授权。缺少匹配项时回退到序号；导出失败保留旧快照，停用时移走快照并停止调度。升级 CPAMP 后先核验表结构。动态库只装在 CPA；按平台下载 ZIP，核对 `checksums.txt` 后再解压。
+
+在有数据库只读权限和快照写入权限的独立导出环境中运行（先设置 `CPA_DIR` 和 `CPAMP_DB`）：
+
+```sh
+set -eu
+umask 077
+dest="${CPA_DIR:?}/plugins/key-model-access/names.json"
+tmp=$(mktemp "$dest.XXXXXX")
+trap 'rm -f "$tmp"' EXIT
+python3 tools/export_names.py "${CPAMP_DB:?}" > "$tmp"
+mv -f "$tmp" "$dest"
+```
+
+这是基于 [LTbinglingfeng/key-model-access v0.2.2](https://github.com/LTbinglingfeng/key-model-access/tree/v0.2.2) 的非官方适配版 `0.2.2-cpamp.4`。保留上游 MIT 许可和插件 ID `key-model-access`。仓库名有 `-cpamp` 后缀，**不要重命名动态库，也不要同时加载两个版本**。
 
 ## 在 CPAMP 中使用
 
-上游页面直接获取客户端密钥列表，CPAMP 的插件桥不转发该通用管理请求。本版注册受管理认证保护的 `GET /v0/management/plugins/key-model-access/directory`，由 CPA 端计算身份，向插件页返回掩码和 `scope`，不返回完整密钥。CPAMP 模式不自动删除目录中缺失的策略。下方上游说明中的 CPAMC 登录及清理行为不适用于此模式。
+上游页面直接获取客户端密钥列表，CPAMP 的插件桥不转发该通用管理请求。本版注册受管理认证保护的 `GET /v0/management/plugins/key-model-access/directory`，由 CPA 端计算身份，向插件页返回名称、掩码和 `scope`，不返回完整密钥。CPAMP 模式不自动删除目录中缺失的策略。下方上游说明中的 CPAMC 登录及清理行为不适用于此模式。
 
 1. 验证环境：Linux amd64、CPA v8.1.36、CPAMP v2.0.0-rc.2。CPA 进程工作目录下的 `config.yaml` 必须是当前生效配置，使用 `access.api-keys` 字符串列表，文件不超过 8 MiB。自定义路径或其他认证源不适用。原生插件有读取配置的能力，只安装可信构建。
 2. 使用 Go 1.24、C 编译器、Make 和 Node.js，执行 `make check` 和 `make build`。按下方说明安装 `dist/key-model-access.so` 至 **CPA**。升级前备份旧库和策略；先停止 CPA，再替换库，保留现有 `config.toml`，启动后检查插件注册版本。
-3. 在 CPAMP「API 密钥」管理客户端，刷新「插件扩展 → 模型权限」，按掩码或指纹识别密钥（序号不是固定身份，不同步备注）。保存后刷新复核，并用已注册的禁止模型确认返回 403。新密钥默认不受限，配置后再分发。
+3. 在 CPAMP「API 密钥」管理客户端，刷新「插件扩展 → 模型权限」，按名称、掩码或指纹识别密钥（序号不是固定身份）。保存后刷新复核，并用已注册的禁止模型确认返回 403。新密钥默认不受限，配置后再分发。
 4. 若目录异常，检查配置路径和桥接兼容性。回滚时停机恢复旧库，保留当前策略；停用前先撤销受限密钥，以免恢复全模型访问。
 
 ## 上游使用说明
