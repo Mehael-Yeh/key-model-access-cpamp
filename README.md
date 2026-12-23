@@ -1,4 +1,17 @@
-# CPA Key Model Access 插件
+# Key Model Access for CPAMP
+
+这是基于 [LTbinglingfeng/key-model-access v0.2.2](https://github.com/LTbinglingfeng/key-model-access/tree/v0.2.2) 的非官方适配版 `0.2.2-cpamp.3`。保留上游 MIT 许可和插件 ID `key-model-access`。仓库名有 `-cpamp` 后缀，**不要重命名动态库，也不要同时加载两个版本**。
+
+## 在 CPAMP 中使用
+
+上游页面直接获取客户端密钥列表，CPAMP 的插件桥不转发该通用管理请求。本版注册受管理认证保护的 `GET /v0/management/plugins/key-model-access/directory`，由 CPA 端计算身份，向插件页返回掩码和 `scope`，不返回完整密钥。CPAMP 模式不自动删除目录中缺失的策略。下方上游说明中的 CPAMC 登录及清理行为不适用于此模式。
+
+1. 验证环境：Linux amd64、CPA v8.1.36、CPAMP v2.0.0-rc.2。CPA 进程工作目录下的 `config.yaml` 必须是当前生效配置，使用 `access.api-keys` 字符串列表，文件不超过 8 MiB。自定义路径或其他认证源不适用。原生插件有读取配置的能力，只安装可信构建。
+2. 使用 Go 1.24、C 编译器、Make 和 Node.js，执行 `make check` 和 `make build`。按下方说明安装 `dist/key-model-access.so` 至 **CPA**。升级前备份旧库和策略；先停止 CPA，再替换库，保留现有 `config.toml`，启动后检查插件注册版本。
+3. 在 CPAMP「API 密钥」管理客户端，刷新「插件扩展 → 模型权限」，按掩码或指纹识别密钥（序号不是固定身份，不同步备注）。保存后刷新复核，并用已注册的禁止模型确认返回 403。新密钥默认不受限，配置后再分发。
+4. 若目录异常，检查配置路径和桥接兼容性。回滚时停机恢复旧库，保留当前策略；停用前先撤销受限密钥，以免恢复全模型访问。
+
+## 上游使用说明
 
 CLIProxyAPI（CPA）原生动态库插件。CPA 使用 `access.api-keys` 完成下游认证。插件根据 CPA 提供的 `Metadata.caller_scope` 为已有 API Key 执行模型权限，并按同一策略过滤 `GET /v1/models` 和 `GET /v1beta/models`。
 

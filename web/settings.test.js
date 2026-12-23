@@ -26,6 +26,16 @@ function load(respond = () => { throw new Error('Unexpected fetch'); }, globals 
 }
 
 // Independent fixture encoder matching CPAMC src/utils/encryption.ts.
+test('CPAMP loads two masked identities without general management calls', async () => {
+  const h = load((path, options) => {
+    assert.equal(path, '/v0/management/plugins/key-model-access/directory');
+    assert.equal(options.headers.Authorization, undefined);
+    return ['a','b'].map(c => ({scope:c.repeat(64), mask:'••••••'}));
+  });
+  h.state.sessionSource = 'cpamp';
+  assert.equal((await h.fetchCurrentKeys()).length, 2);
+});
+
 function storedFixture(value, version = 2, host = 'localhost:8317', ua = 'old-browser') {
   const bytes = Buffer.from(JSON.stringify(value));
   const key = Buffer.from(`cli-proxy-api-webui::secure-storage|${host}${version === 1 ? `|${ua}` : ''}`);

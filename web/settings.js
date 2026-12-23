@@ -495,7 +495,7 @@
         signal: controller.signal,
         headers: {
           Accept: "application/json",
-          Authorization: `Bearer ${state.token}`,
+          ...(state.sessionSource === "cpamp" ? {} : { Authorization: `Bearer ${state.token}` }),
           ...(options.body ? { "Content-Type": "application/json" } : {}),
           ...(options.headers || {})
         },
@@ -614,6 +614,11 @@
   }
 
   async function fetchCurrentKeys() {
+    if (state.sessionSource === "cpamp") {
+      const rows = await api("/v0/management/plugins/key-model-access/directory", { method: "GET" });
+      if (!Array.isArray(rows) || rows.some(row => !/^[a-f0-9]{64}$/.test(row?.scope) || typeof row.mask !== "string")) throw new Error(t("error.keysUnrecognized"));
+      return rows.map(({ scope, mask }) => ({ scope, mask, fingerprint: shortFingerprint(scope), name: "", allow_models: [], deny_models: [] }));
+    }
     const payload = await api(PATHS.apiKeys, { method: "GET" });
     const rawKeys = payload?.["api-keys"];
     const values = rawKeys === null ? [] : Array.isArray(rawKeys) ? rawKeys : null;
@@ -704,7 +709,7 @@
     // Verify Management authentication once before issuing the remaining reads.
     let status = await api(PATHS.status, { method: "GET" });
     let persistenceSetupError = "";
-    if (!status?.persistent_updates) {
+    if (!status?.persistent_updates && state.sessionSource !== "cpamp") {
       try {
         status = await initializeDefaultPersistence();
       } catch (error) {
@@ -716,7 +721,7 @@
       fetchCurrentKeys(),
       fetchModelCatalog()
     ]);
-    const policies = await pruneDeletedKeyPolicies(loadedPolicies, keys);
+    const policies = state.sessionSource === "cpamp" ? loadedPolicies : await pruneDeletedKeyPolicies(loadedPolicies, keys);
     if (policies !== loadedPolicies) status = await api(PATHS.status);
     return { status, policies, keys, catalog, persistenceSetupError };
   }
@@ -742,6 +747,8 @@
   function applyPolicyDocument(rawDocument) {
     const documentValue = normalizePolicyDocument(rawDocument);
     const byScope = new Map(documentValue.policies.map((policy) => [policy.caller_scope, policy]));
+    const visible = scopeSet(state.keys);
+    state.unlisted = documentValue.policies.filter(p => !visible.has(p.caller_scope));
 
     state.keys = state.keys.map((key) => {
       const policy = byScope.get(key.scope);
@@ -780,6 +787,12 @@
 
   async function connectFromCPAMC() {
     if (state.sessionBusy) return;
+    if (window.parent && window.parent !== window) {
+      const host = window.parent.__CPAMP_PLUGIN_HOST__;
+      if (host?.version === 1 && typeof host.request === "function") {
+        return connectWithToken("", "cpamp");
+      }
+    }
     return connectWithToken(readCPAMCManagementKey(), "cpamc");
   }
 
@@ -795,7 +808,7 @@
 
   async function connectWithToken(token, source) {
     if (state.sessionBusy) return;
-    if (!token) {
+    if (!token && source !== "cpamp") {
       state.token = "";
       setSessionState("error", "session.noSessionTitle", "session.noSessionMessage");
       return;
@@ -1180,6 +1193,7 @@
       allow_models: [...key.allow_models],
       deny_models: [...key.deny_models]
     }));
+    if (state.sessionSource === "cpamp") active.push(...(state.unlisted || []));
     return { version: 2, policies: active };
   }
 
@@ -1394,6 +1408,7 @@
     if (event.key === CPAMC_THEME_KEY) syncTheme();
     if (event.key === CPAMC_LANGUAGE_KEY || event.key === "i18nextLng") syncLocale();
     if (event.key !== CPAMC_AUTH_KEY && event.key !== "isLoggedIn" && event.key !== null) return;
+    if (state.sessionSource === "cpamp") return;
     if (state.sessionSource === "manual" && (state.token || state.sessionBusy)) return;
     if (app.hidden) {
       connectFromCPAMC();

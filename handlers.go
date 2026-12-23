@@ -15,6 +15,7 @@ import (
 )
 
 const (
+	directoryPath         = "/v0/management/plugins/key-model-access/directory"
 	policiesPath          = "/v0/management/plugins/key-model-access/policies"
 	statusPath            = "/v0/management/plugins/key-model-access/status"
 	modelsPath            = "/v0/management/plugins/key-model-access/models"
@@ -90,6 +91,7 @@ func terminatedPolicyResponse(status int, message, model string) ([]byte, error)
 func managementRegistration() managementRegistrationResponse {
 	return managementRegistrationResponse{
 		Routes: []managementRoute{
+			{Method: http.MethodGet, Path: directoryPath, Description: "Masked client identities"},
 			{Method: http.MethodGet, Path: statusPath, Description: "Show key-model-access status without exposing API keys or caller scopes."},
 			{Method: http.MethodGet, Path: modelsPath, Description: "List the model IDs registered for CPA credentials."},
 			{Method: http.MethodGet, Path: policiesPath, Description: "List caller-scope model policies."},
@@ -117,6 +119,8 @@ func handleManagement(raw []byte) ([]byte, error) {
 		return settingsPage()
 	case method == http.MethodGet && path == statusPath:
 		return managementStatus()
+	case method == http.MethodGet && path == directoryPath:
+		return clientDirectory()
 	case method == http.MethodGet && path == modelsPath:
 		return managementModelCatalog(req.HostCallbackID)
 	case method == http.MethodGet && path == policiesPath:
